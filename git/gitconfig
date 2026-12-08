@@ -1,0 +1,9 @@
+# Shared git settings. install.sh adds this file to ~/.gitconfig with [include].
+# Your identity (name, email, signing key) stays in ~/.gitconfig, not here.
+
+[pull]
+	rebase = true
+
+[alias]
+	# Delete local branches whose remote branch is gone.
+	cleanup = "!git fetch --prune && git branch -vv | grep ': gone]' | awk '{print $1}' | xargs -r git branch -D"

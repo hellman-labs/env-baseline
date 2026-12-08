@@ -1,0 +1,10 @@
+.DS_Store
+.up
+.nvmrc
+.vscode
+/.vscode/settings.json
+settings.json
+.cursor
+.eslintcache
+*.lscache
+**/.claude/settings.local.json

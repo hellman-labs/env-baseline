@@ -1,0 +1,4 @@
+.env.local
+*.bak-*
+.DS_Store
+REVIEW.md

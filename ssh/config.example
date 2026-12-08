@@ -1,0 +1,15 @@
+# Example ~/.ssh/config. install.sh does NOT touch ~/.ssh. Copy what you need by hand.
+# Real hosts belong in your own ~/.ssh/config, never in this repo.
+
+# Ignore macOS-only options on Linux, so one file works on both.
+IgnoreUnknown UseKeychain
+
+Host *
+  AddKeysToAgent yes
+  UseKeychain yes
+
+# Host my-server
+#   HostName <hostname>
+#   User <user>
+#   IdentityFile ~/.ssh/id_ed25519
+#   IdentitiesOnly yes
