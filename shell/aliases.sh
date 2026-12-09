@@ -17,6 +17,7 @@ else
 fi
 
 # Navigation and files
+alias ..='cd ..'
 alias prj='cd ~/Projects'
 alias mkdir='mkdir -p'
 # WARNING: rm always forces and recurses. No prompt, no undo.
