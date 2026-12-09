@@ -209,3 +209,6 @@ dev() {
   fi
   printf '\nTo start dev environment, type:\n> up\n\n'
 }
+
+# RESHELL: reload your login shell in this terminal (same as: exec $SHELL).
+RESHELL() { exec "${SHELL:-/bin/sh}"; }

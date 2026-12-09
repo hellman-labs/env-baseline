@@ -332,7 +332,7 @@ else
 fi
 echo
 echo "Next:"
-echo "  - Open a new shell (or run: exec \$SHELL)"
+echo "  - Open a new shell (or run: exec \$SHELL, or just run RESHELL)"
 echo "  - Fill in ~/.env.local"
 if has zsh && [ "$(basename "${SHELL:-}")" != zsh ]; then
   echo "  - Optional, make zsh your login shell: chsh -s \"$(command -v zsh)\""

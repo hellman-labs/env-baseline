@@ -36,7 +36,7 @@ env.local.example   placeholders for personal values -> ~/.env.local
 shell/init.sh       entry point; loads the files below
 shell/env.sh        PATH, EDITOR, pager, tool env
 shell/aliases.sh    aliases (bash + zsh)
-shell/functions.sh  functions (bash + zsh)
+shell/functions.sh  functions (bash + zsh), including `RESHELL` (reload your shell, same as `exec $SHELL`)
 shell/zsh.zsh       Oh My Zsh, plugins, vi mode (zsh only)
 shell/bash.bash     prompt, history, vi mode (bash only)
 shell/shellfun.zsh  `shellfun` helper for personal functions (zsh only)
