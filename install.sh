@@ -332,7 +332,7 @@ else
 fi
 echo
 echo "Next:"
-echo "  - Open a new shell (or run: exec \$SHELL, or just run RESHELL)"
+echo "  - Open a new shell (or run: exec \$SHELL) to load the baseline"
 echo "  - Fill in ~/.env.local"
 echo "  - Later updates: run env-sync  (pulls the latest from https://e.treewidth.cc)"
 if has zsh && [ "$(basename "${SHELL:-}")" != zsh ]; then
