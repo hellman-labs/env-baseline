@@ -31,10 +31,11 @@ clip() {
 
 # --- Files and search ---------------------------------------------------------
 
-# BSD ls has no --group-directories-first. Used as ls() when GNU ls and gls are missing.
+# BSD ls has no --group-directories-first. Used as the ls alias when GNU ls and gls are missing.
 # Lists directory contents with folders first, then files. Passes flags through to ls.
+# -R / --recursive falls back to command ls so recursion still works.
 _baseline_ls() {
-  local arg endopts=0 show_self=0 list_all=0 list_almost=0
+  local arg endopts=0 show_self=0 recurse=0 list_all=0 list_almost=0
   local dir name entry_path header_needed=0 printed=0 exit_code=0 rc names
   local -a opts ops files dirs entries group
 
@@ -47,8 +48,13 @@ _baseline_ls() {
         -*)
           opts+=("$arg")
           case "$arg" in
+            --recursive) recurse=1 ;;
             --*) ;;
             -*[d]*) show_self=1 ;;
+          esac
+          case "$arg" in
+            --*) ;;
+            -*R*) recurse=1 ;;
           esac
           case "$arg" in
             --almost-all) list_almost=1 ;;
@@ -65,8 +71,9 @@ _baseline_ls() {
   done
   [ ${#ops[@]} -eq 0 ] && ops=(.)
 
-  if [ "$show_self" -eq 1 ]; then
-    command ls ${opts[@]+"${opts[@]}"} -- ${ops[@]+"${ops[@]}"}
+  # -d lists the named paths themselves. -R needs real recursion, which -d would stop.
+  if [ "$show_self" -eq 1 ] || [ "$recurse" -eq 1 ]; then
+    command ls "$@"
     return $?
   fi
 

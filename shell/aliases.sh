@@ -22,9 +22,10 @@ elif _has gls && gls --color=auto --group-directories-first -d . >/dev/null 2>&1
   alias l='ls -lh'
 else
   # BSD ls: emulate folders-before-files. Keep -G on the long aliases.
+  # Use an alias, not ls(), so a pre-existing "alias ls=..." (Oh My Zsh on
+  # macOS) cannot cause a parse error while this file is being read.
   # _baseline_ls lives in functions.sh, which init.sh loads next.
-  unalias ls 2>/dev/null || true
-  ls() { _baseline_ls "$@"; }
+  alias ls='_baseline_ls'
   alias ll='ls -lGAh'
   alias l='ls -lGh'
 fi
