@@ -8,7 +8,7 @@ My shell baseline for a fresh machine: aliases, functions, prompt, git settings 
 curl -fsSL https://e.treewidth.cc | bash
 ```
 
-Then open a new shell and fill in `~/.env.local`.
+Then open a new shell (or run `exec $SHELL`) and fill in `~/.env.local`.
 
 To pull later updates from the same URL: `env-sync`. It re-runs the installer (safe to run again), reloads aliases and functions in the current shell, and tells you to run `RESHELL` for a full reload.
 
