@@ -31,6 +31,133 @@ clip() {
 
 # --- Files and search ---------------------------------------------------------
 
+# BSD ls has no --group-directories-first. Used as ls() when GNU ls and gls are missing.
+# Lists directory contents with folders first, then files. Passes flags through to ls.
+_baseline_ls() {
+  local arg endopts=0 show_self=0 list_all=0 list_almost=0
+  local dir name entry_path header_needed=0 printed=0 exit_code=0 rc names
+  local -a opts ops files dirs entries group
+
+  opts=()
+  ops=()
+  for arg in "$@"; do
+    if [ "$endopts" -eq 0 ]; then
+      case "$arg" in
+        --) endopts=1; continue ;;
+        -*)
+          opts+=("$arg")
+          case "$arg" in
+            --*) ;;
+            -*[d]*) show_self=1 ;;
+          esac
+          case "$arg" in
+            --almost-all) list_almost=1 ;;
+            --all) list_all=1 ;;
+            --*) ;;
+            -*A*) list_almost=1 ;;
+            -*a*) list_all=1 ;;
+          esac
+          continue
+          ;;
+      esac
+    fi
+    ops+=("$arg")
+  done
+  [ ${#ops[@]} -eq 0 ] && ops=(.)
+
+  if [ "$show_self" -eq 1 ]; then
+    command ls ${opts[@]+"${opts[@]}"} -- ${ops[@]+"${ops[@]}"}
+    return $?
+  fi
+
+  files=()
+  dirs=()
+  for arg in "${ops[@]}"; do
+    if [ -d "$arg" ] && [ ! -L "$arg" ]; then
+      dirs+=("$arg")
+    else
+      files+=("$arg")
+    fi
+  done
+
+  if [ ${#files[@]} -gt 0 ]; then
+    command ls ${opts[@]+"${opts[@]}"} -- ${files[@]+"${files[@]}"} || exit_code=$?
+    printed=1
+  fi
+
+  if [ ${#dirs[@]} -gt 1 ] || [ ${#files[@]} -gt 0 ]; then
+    header_needed=1
+  fi
+
+  for dir in "${dirs[@]}"; do
+    if [ "$printed" -eq 1 ]; then
+      printf '\n'
+    fi
+    if [ "$header_needed" -eq 1 ]; then
+      printf '%s:\n' "$dir"
+    fi
+
+    names="$(mktemp)" || return 1
+    if [ "$list_all" -eq 1 ] || [ "$list_almost" -eq 1 ]; then
+      command ls -1A -- "$dir" >"$names" || {
+        rc=$?
+        command rm -f "$names"
+        return "$rc"
+      }
+    else
+      command ls -1 -- "$dir" >"$names" || {
+        rc=$?
+        command rm -f "$names"
+        return "$rc"
+      }
+    fi
+
+    entries=()
+    if [ "$list_all" -eq 1 ]; then
+      entries=(. ..)
+    fi
+    while IFS= read -r name || [ -n "$name" ]; do
+      [ -n "$name" ] || continue
+      entries+=("$name")
+    done <"$names"
+    command rm -f "$names"
+
+    group=()
+    for name in "${entries[@]}"; do
+      entry_path="$dir/$name"
+      [ "$dir" = / ] && entry_path="/$name"
+      if [ -d "$entry_path" ] && [ ! -L "$entry_path" ]; then
+        group+=("$name")
+      fi
+    done
+    if [ ${#group[@]} -gt 0 ]; then
+      (cd "$dir" && command ls ${opts[@]+"${opts[@]}"} -d -- "${group[@]}") || {
+        rc=$?
+        [ "$exit_code" -eq 0 ] && exit_code=$rc
+      }
+    fi
+
+    group=()
+    for name in "${entries[@]}"; do
+      entry_path="$dir/$name"
+      [ "$dir" = / ] && entry_path="/$name"
+      if [ -d "$entry_path" ] && [ ! -L "$entry_path" ]; then
+        continue
+      fi
+      group+=("$name")
+    done
+    if [ ${#group[@]} -gt 0 ]; then
+      (cd "$dir" && command ls ${opts[@]+"${opts[@]}"} -d -- "${group[@]}") || {
+        rc=$?
+        [ "$exit_code" -eq 0 ] && exit_code=$rc
+      }
+    fi
+    printed=1
+  done
+
+  return "$exit_code"
+}
+
 f() { find . -name "*$1*"; }
 
 mcd() { command mkdir -p "$1" && cd "$1"; }
@@ -212,3 +339,42 @@ dev() {
 
 # RESHELL: reload your login shell in this terminal (same as: exec $SHELL).
 RESHELL() { exec "${SHELL:-/bin/sh}"; }
+
+# env-sync: pull the latest env-baseline from https://e.treewidth.cc and apply it.
+# Safe to run again. Reloads aliases and functions in this shell; run RESHELL
+# afterwards if you want a full reload (PATH, prompt, packages).
+env-sync() {
+  local url="https://e.treewidth.cc"
+  local dir="${ENV_BASELINE:-$HOME/.env-baseline}"
+  local tmp exit_code
+
+  if ! _has curl; then
+    echo "env-sync: curl is required." >&2
+    return 1
+  fi
+
+  tmp="$(mktemp)" || return 1
+  echo "Syncing env-baseline from $url ..."
+  if ! curl -fsSL "$url" -o "$tmp"; then
+    command rm -f "$tmp"
+    echo "env-sync: could not download $url" >&2
+    return 1
+  fi
+
+  # Keep the installer's clone dir aligned with the baseline this shell loaded.
+  exit_code=0
+  ENV_BASELINE_DIR="$dir" bash "$tmp" || exit_code=$?
+  command rm -f "$tmp"
+  if [ "$exit_code" -ne 0 ]; then
+    echo "env-sync: installer failed." >&2
+    return "$exit_code"
+  fi
+
+  if [ -f "$dir/shell/aliases.sh" ] && [ -f "$dir/shell/functions.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$dir/shell/aliases.sh"
+    # shellcheck disable=SC1091
+    . "$dir/shell/functions.sh"
+  fi
+  echo "env-sync: done. Run RESHELL (or open a new shell) to reload everything."
+}
