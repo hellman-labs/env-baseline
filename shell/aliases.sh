@@ -7,11 +7,25 @@ _has bat || { _has batcat && alias bat=batcat; }
 _has fd || { _has fdfind && alias fd=fdfind; }
 
 # ls: BSD ls (macOS) uses -G for color. GNU ls uses -G for "no group", so use --color.
-if ls --color=auto -d . >/dev/null 2>&1; then
-  alias ls='ls --color=auto'
+# Folders come before files. GNU ls and gls (Homebrew coreutils) support
+# --group-directories-first. eza/exa support it too; this baseline keeps native ls.
+# macOS /bin/ls is BSD and rejects that flag, so the BSD path never uses it.
+# Use "command ls" so a reload does not recurse into our own alias or function.
+if command ls --color=auto --group-directories-first -d . >/dev/null 2>&1; then
+  alias ls='ls --color=auto --group-directories-first'
+  alias ll='ls -lAh'
+  alias l='ls -lh'
+elif _has gls && gls --color=auto --group-directories-first -d . >/dev/null 2>&1; then
+  # Homebrew coreutils on macOS: gls is GNU ls, while /bin/ls stays BSD.
+  alias ls='gls --color=auto --group-directories-first'
   alias ll='ls -lAh'
   alias l='ls -lh'
 else
+  # BSD ls: emulate folders-before-files. Keep -G on the long aliases.
+  # Use an alias, not ls(), so a pre-existing "alias ls=..." (Oh My Zsh on
+  # macOS) cannot cause a parse error while this file is being read.
+  # _baseline_ls lives in functions.sh, which init.sh loads next.
+  alias ls='_baseline_ls'
   alias ll='ls -lGAh'
   alias l='ls -lGh'
 fi

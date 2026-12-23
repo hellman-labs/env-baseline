@@ -10,6 +10,8 @@ curl -fsSL https://e.treewidth.cc | bash
 
 Then open a new shell and fill in `~/.env.local`.
 
+To pull later updates from the same URL: `env-sync`. It re-runs the installer (safe to run again), reloads aliases and functions in the current shell, and tells you to run `RESHELL` for a full reload.
+
 From a local checkout: `./install.sh`. To link the dotfiles without installing packages: `ENV_BASELINE_SKIP_PACKAGES=1 ./install.sh`.
 
 ## What it changes
@@ -35,8 +37,8 @@ install.sh          installer (REPO_URL at the top)
 env.local.example   placeholders for personal values -> ~/.env.local
 shell/init.sh       entry point; loads the files below
 shell/env.sh        PATH, EDITOR, pager, tool env
-shell/aliases.sh    aliases (bash + zsh)
-shell/functions.sh  functions (bash + zsh), including `RESHELL` (reload your shell, same as `exec $SHELL`)
+shell/aliases.sh    aliases (bash + zsh); `ls` / `l` / `ll` show folders before files
+shell/functions.sh  functions (bash + zsh), including `RESHELL` (reload your shell, same as `exec $SHELL`) and `env-sync` (pull the latest baseline from https://e.treewidth.cc)
 shell/zsh.zsh       Oh My Zsh, plugins, vi mode (zsh only)
 shell/bash.bash     prompt, history, vi mode (bash only)
 shell/shellfun.zsh  `shellfun` helper for personal functions (zsh only)
