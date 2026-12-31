@@ -25,6 +25,12 @@ BREW_PACKAGES=(
   git bat fd fzf ripgrep jq neovim tree wget ncdu gdu
   hyperfine shfmt dos2unix nmap wakeonlan gh fnm coreutils
 )
+ARCH_PACKAGES=(
+  git curl zsh bat fd fzf ripgrep jq neovim tree wget ncdu gdu
+  hyperfine shfmt dos2unix nmap wakeonlan github-cli
+)
+# Optional AUR-only tools. All default Arch tools are in the official repos.
+ARCH_AUR_PACKAGES=()
 
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 MARKER="# env-baseline"
@@ -75,6 +81,7 @@ case "$(uname -s)" in
       . /etc/os-release
       case " ${ID:-} ${ID_LIKE:-} " in
         *" debian "* | *" ubuntu "*) OS=debian ;;
+        *" arch "*) OS=arch ;;
       esac
     fi
     ;;
@@ -151,6 +158,61 @@ install_fnm_linux() {
   did "Installed fnm"
 }
 
+install_arch_aur() {
+  local helper=""
+  [ "$#" -gt 0 ] || return 0
+  if has yay; then
+    helper=yay
+  elif has paru; then
+    helper=paru
+  fi
+  if [ -n "$helper" ]; then
+    say "Installing with $helper: $*"
+    # AUR helpers call sudo themselves and must run as the normal user.
+    if "$helper" -S --needed --noconfirm "$@"; then
+      did "$helper installed: $*"
+    else
+      warn "$helper could not install: $*"
+      did "Could not install with $helper: $*"
+    fi
+  else
+    warn "No yay or paru found. Skipping AUR packages: $*"
+    did "Skipped (no AUR helper): $*"
+  fi
+}
+
+install_pacman() {
+  has pacman || die "pacman not found. Install packages, or set ENV_BASELINE_SKIP_PACKAGES=1."
+  local missing=() aur=() p
+  for p in "${ARCH_PACKAGES[@]}"; do
+    if pacman -Q "$p" >/dev/null 2>&1; then
+      continue
+    fi
+    # Use local package databases as they are. Refreshing them without a full
+    # upgrade (pacman -Sy) can leave Arch in a partial-upgrade state.
+    if pacman -Si "$p" >/dev/null 2>&1; then
+      missing+=("$p")
+    else
+      aur+=("$p")
+    fi
+  done
+  for p in ${ARCH_AUR_PACKAGES[@]+"${ARCH_AUR_PACKAGES[@]}"}; do
+    pacman -Q "$p" >/dev/null 2>&1 || aur+=("$p")
+  done
+
+  if [ ${#missing[@]} -gt 0 ]; then
+    has sudo || die "sudo not found. Install it, or set ENV_BASELINE_SKIP_PACKAGES=1."
+    say "Installing with pacman: ${missing[*]}"
+    if ! sudo pacman -S --needed --noconfirm "${missing[@]}"; then
+      die "pacman failed. Update the system (omarchy update on Omarchy, sudo pacman -Syu on Arch), then run this script again."
+    fi
+    did "pacman installed: ${missing[*]}"
+  fi
+  if [ ${#aur[@]} -gt 0 ]; then
+    install_arch_aur "${aur[@]}"
+  fi
+}
+
 install_brew() {
   if ! has brew; then
     for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
@@ -188,6 +250,19 @@ install_node() {
   fi
 }
 
+install_mise_node() {
+  local mise_bin="$1" global_node
+  # Keep the global Node version already chosen in mise, like the fnm path.
+  # Run from /, so a project config cannot hide the global setting.
+  global_node="$(cd / && "$mise_bin" ls --global --installed node 2>/dev/null || true)"
+  if [ -n "$global_node" ]; then
+    return 0
+  fi
+  say "Installing Node LTS with mise"
+  "$mise_bin" use -g node@lts </dev/null
+  did "Installed Node LTS (mise)"
+}
+
 install_oh_my_zsh() {
   local zsh_dir="${ZSH:-$HOME/.oh-my-zsh}"
   if [ ! -d "$zsh_dir" ]; then
@@ -205,11 +280,29 @@ install_oh_my_zsh() {
 }
 
 if [ "$SKIP_PACKAGES" != 1 ]; then
+  ARCH_MISE=""
+  if [ "$OS" = arch ]; then
+    if has mise; then
+      ARCH_MISE="$(command -v mise)"
+    elif [ -x "$HOME/.local/bin/mise" ]; then
+      ARCH_MISE="$HOME/.local/bin/mise"
+    fi
+  fi
   case "$OS" in
     debian) install_apt; install_fnm_linux ;;
     macos) install_brew ;;
+    arch)
+      install_pacman
+      if [ -z "$ARCH_MISE" ]; then
+        install_fnm_linux
+      fi
+      ;;
   esac
-  install_node
+  if [ -n "$ARCH_MISE" ]; then
+    install_mise_node "$ARCH_MISE"
+  else
+    install_node
+  fi
 else
   say "Skipping packages"
 fi
@@ -301,16 +394,43 @@ RC_DIR="$BASELINE_DIR"
 case "$RC_DIR" in "$HOME"/*) RC_DIR="\$HOME/${RC_DIR#"$HOME"/}" ;; esac
 RC_LINE="export ENV_BASELINE=\"$RC_DIR\"; [ -f \"\$ENV_BASELINE/shell/init.sh\" ] && . \"\$ENV_BASELINE/shell/init.sh\"  $MARKER"
 
+# shellcheck disable=SC2016
+LEGACY_RC_LINE='[ -f "$HOME/.env-baseline/shell/init.sh" ] && ENV_BASELINE="$HOME/.env-baseline" . "$HOME/.env-baseline/shell/init.sh"'
+
+strip_baseline_rc() {
+  if [ "$OS" = arch ]; then
+    LEGACY="$LEGACY_RC_LINE" MARKER="$MARKER" awk '
+      pending {
+        pending = 0
+        if ($0 == ENVIRON["LEGACY"]) next
+      }
+      index($0, ENVIRON["MARKER"]) {
+        if ($0 == ENVIRON["MARKER"]) pending = 1
+        next
+      }
+      { print }
+    ' "$1"
+  else
+    grep -vF "$MARKER" "$1" || true
+  fi
+}
+
 for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
   [ -f "$rc" ] || touch "$rc"
-  if grep -qxF "$RC_LINE" "$rc"; then
+  LEGACY_PRESENT=0
+  if [ "$OS" = arch ] && grep -qxF "$LEGACY_RC_LINE" "$rc"; then
+    if [ "$(strip_baseline_rc "$rc" | grep -cxF "$LEGACY_RC_LINE" || true)" != "$(grep -cxF "$LEGACY_RC_LINE" "$rc" || true)" ]; then
+      LEGACY_PRESENT=1
+    fi
+  fi
+  if [ "$LEGACY_PRESENT" -eq 0 ] && grep -qxF "$RC_LINE" "$rc"; then
     continue
   fi
   cp -p "$rc" "$rc.bak-$TIMESTAMP"
   # Drop an old env-baseline line (for example a different path), then append the current one.
   # Write into the file (not mv), so a symlinked rc file stays a symlink.
   tmp="$(mktemp)"
-  grep -vF "$MARKER" "$rc" >"$tmp" || true
+  strip_baseline_rc "$rc" >"$tmp"
   printf '%s\n' "$RC_LINE" >>"$tmp"
   cat "$tmp" >"$rc"
   rm -f "$tmp"

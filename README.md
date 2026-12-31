@@ -1,6 +1,6 @@
 # env-baseline
 
-My shell baseline for a fresh machine: aliases, functions, prompt, git settings and core CLI tools. Works in bash and zsh, on Ubuntu/Debian and macOS.
+My shell baseline for a fresh machine: aliases, functions, prompt, git settings and core CLI tools. Works in bash and zsh, on Ubuntu/Debian, Arch Linux (including Omarchy) and macOS.
 
 ## Install
 
@@ -16,11 +16,11 @@ From a local checkout: `./install.sh`. To link the dotfiles without installing p
 
 ## What it changes
 
-The installer is safe to run again. It never needs root; it uses `sudo` only for `apt`. Before it changes a file, it saves a copy as `<file>.bak-<timestamp>`.
+The installer is safe to run again. It never needs root; it uses `sudo` only for `apt` and `pacman` (and AUR helpers use it for packages). Before it changes a file, it saves a copy as `<file>.bak-<timestamp>`.
 
 | Target | Change |
 | --- | --- |
-| Packages | Installs missing core tools with `apt` (Debian/Ubuntu) or `brew` (macOS), plus `fnm` and Node LTS. See `APT_PACKAGES` / `BREW_PACKAGES` in `install.sh`. |
+| Packages | Installs missing core tools with `apt` (Debian/Ubuntu), `pacman` (Arch/Omarchy) or `brew` (macOS), plus Node LTS with `fnm` or `mise`. See `APT_PACKAGES`, `ARCH_PACKAGES` and `BREW_PACKAGES` in `install.sh`. |
 | `~/.env-baseline` | Clones this repo (or pulls if it is there). Skipped when run from a checkout. |
 | `~/.oh-my-zsh` | Clones Oh My Zsh and two plugins, if zsh is installed and they are missing. Skipped with `ENV_BASELINE_SKIP_PACKAGES=1`. |
 | `~/.bashrc`, `~/.zshrc` | Appends one line, marked `# env-baseline`, that sources `shell/init.sh`. |
@@ -29,6 +29,18 @@ The installer is safe to run again. It never needs root; it uses `sudo` only for
 | `~/.env.local` | Created from `env.local.example` if missing (mode 600). Never tracked. |
 
 It does not touch `~/.ssh`, change your login shell, or push anything.
+
+## Arch Linux and Omarchy
+
+On Arch and Arch-based systems such as Omarchy 4.x, the installer adds only the missing packages with `sudo pacman -S --needed --noconfirm`. Omarchy already includes many of these tools. Arch names some packages differently: `fd` (Debian: `fd-find`) and `github-cli` (Debian/Homebrew: `gh`).
+
+The installer does not sync package databases or upgrade the system. If pacman cannot find or download packages, update the system first (`omarchy update` on Omarchy, `sudo pacman -Syu` on Arch) and run the installer again.
+
+All default packages are in the official Arch repos. If a package is not available there, or is listed in `ARCH_AUR_PACKAGES`, the installer uses `yay` or `paru`. Without either helper, it skips that package and prints a note.
+
+When `mise` is present, as on Omarchy, the installer skips `fnm` and installs Node with `mise use -g node@lts`, unless mise already has a global Node version. On Arch without mise, it uses `fnm` as on Debian/Ubuntu.
+
+The `# env-baseline` line is appended to `~/.bashrc`, after Omarchy's own setup. Its existing contents are preserved, and a backup is saved. The installer does not change `~/.config/hypr` or `/usr/share/omarchy`.
 
 ## Layout
 
