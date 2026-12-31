@@ -12,11 +12,11 @@ Then open a new shell (or run `exec $SHELL`) and fill in `~/.env.local`.
 
 To pull later updates from the same URL: `env-sync`. It re-runs the installer (safe to run again), reloads aliases and functions in the current shell, and tells you to run `RESHELL` for a full reload.
 
-From a local checkout: `./install.sh`. To link the dotfiles without installing packages: `ENV_BASELINE_SKIP_PACKAGES=1 ./install.sh`.
+From a local checkout: `./install.sh`. To link the dotfiles without installing packages: `ENV_BASELINE_SKIP_PACKAGES=1 ./install.sh`. To leave your login shell unchanged: `ENV_BASELINE_KEEP_SHELL=1 ./install.sh`.
 
 ## What it changes
 
-The installer is safe to run again. It never needs root; it uses `sudo` only for `apt` and `pacman` (and AUR helpers use it for packages). Before it changes a file, it saves a copy as `<file>.bak-<timestamp>`.
+The installer is safe to run again. It never needs root; it uses `sudo` only for `apt` and `pacman` (and AUR helpers use it for packages), and to add zsh to `/etc/shells` or set the login shell when that needs root. Before it changes a file, it saves a copy as `<file>.bak-<timestamp>`.
 
 | Target | Change |
 | --- | --- |
@@ -27,8 +27,11 @@ The installer is safe to run again. It never needs root; it uses `sudo` only for
 | `~/.gitconfig` | Adds `[include] path = ~/.env-baseline/git/gitconfig`. Sets `user.*` from `~/.env.local` only if not set yet. |
 | `~/.config/git/ignore` | Symlink to `git/ignore` (global gitignore). |
 | `~/.env.local` | Created from `env.local.example` if missing (mode 600). Never tracked. |
+| Login shell | If zsh is installed and is not already your login shell, sets zsh as the login shell. Adds the zsh path to `/etc/shells` first when it is missing. Skipped with `ENV_BASELINE_KEEP_SHELL=1`. |
 
-It does not touch `~/.ssh`, change your login shell, or push anything.
+It does not touch `~/.ssh` or push anything.
+
+The login shell is read from the account database (`getent passwd` on Linux, `dscl` on macOS), not from `$SHELL`. The change is a no-op when the login shell is already zsh, including on macOS where zsh is the default. Under `curl | bash`, stdin is the download pipe, so the installer uses `sudo chsh` when `sudo` is available, or `chsh` on `/dev/tty` otherwise. If there is no usable TTY and no non-interactive way to change the shell, it skips that step, prints how to run `chsh` by hand, and continues. Open a new terminal (or log out and back in) after a successful change.
 
 ## Arch Linux and Omarchy
 
@@ -61,4 +64,4 @@ ssh/config.example  SSH defaults to copy by hand
 
 ## Uninstall
 
-Delete the `# env-baseline` line from `~/.bashrc` and `~/.zshrc`, the `include.path` entry from `~/.gitconfig`, the `~/.config/git/ignore` symlink, and `~/.env-baseline`.
+Delete the `# env-baseline` line from `~/.bashrc` and `~/.zshrc`, the `include.path` entry from `~/.gitconfig`, the `~/.config/git/ignore` symlink, and `~/.env-baseline`. If the installer changed your login shell, switch it back with `chsh` if you want.

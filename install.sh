@@ -8,12 +8,14 @@
 #   ENV_BASELINE_REPO=<git url>   override REPO_URL below
 #   ENV_BASELINE_BRANCH=<name>    branch to clone (default: main)
 #   ENV_BASELINE_SKIP_PACKAGES=1  do not install packages, only link dotfiles
+#   ENV_BASELINE_KEEP_SHELL=1     do not change the login shell
 set -euo pipefail
 
 REPO_URL="${ENV_BASELINE_REPO:-https://github.com/hellman-labs/env-baseline.git}"
 REPO_BRANCH="${ENV_BASELINE_BRANCH:-main}"
 INSTALL_DIR="${ENV_BASELINE_DIR:-$HOME/.env-baseline}"
 SKIP_PACKAGES="${ENV_BASELINE_SKIP_PACKAGES:-0}"
+KEEP_SHELL="${ENV_BASELINE_KEEP_SHELL:-0}"
 
 # Core CLI tools. Debian/Ubuntu package names differ from Homebrew names.
 APT_PACKAGES=(
@@ -62,6 +64,103 @@ link_file() {
   did "Linked $dst -> $src"
 }
 
+# True when /dev/tty can be opened. curl | bash has no stdin tty, and some
+# environments expose /dev/tty but fail to open it.
+have_tty() {
+  { : </dev/tty >/dev/tty; } 2>/dev/null
+}
+
+# Run sudo without hanging: prompt on a tty when one exists, otherwise require
+# a non-interactive sudo (cached credentials or NOPASSWD).
+run_sudo() {
+  has sudo || return 1
+  if have_tty; then
+    sudo "$@"
+  else
+    sudo -n "$@"
+  fi
+}
+
+# Absolute path of the zsh binary on PATH.
+zsh_bin() {
+  local z
+  z="$(command -v zsh)" || return 1
+  case "$z" in
+    /*) printf '%s\n' "$z" ;;
+    *) printf '%s\n' "$(cd "$(dirname "$z")" && pwd)/$(basename "$z")" ;;
+  esac
+}
+
+# Login shell from the account database, not from $SHELL.
+login_shell() {
+  local user shell=""
+  user="$(id -un)"
+  if [ "$(uname -s)" = Darwin ]; then
+    shell="$(dscl . -read "/Users/$user" UserShell 2>/dev/null | awk '/^UserShell:/{print $2}')" || true
+  elif has getent; then
+    shell="$(getent passwd "$user" | awk -F: 'NF { print $NF }')" || true
+  fi
+  printf '%s\n' "$shell"
+}
+
+# Make sure $1 is listed in /etc/shells. chsh rejects unlisted shells.
+ensure_zsh_listed() {
+  local zsh_path="$1"
+  if [ -r /etc/shells ] && grep -qxF "$zsh_path" /etc/shells; then
+    return 0
+  fi
+  has sudo || return 1
+  if [ -s /etc/shells ] && [ -n "$(tail -c 1 /etc/shells 2>/dev/null || true)" ]; then
+    printf '\n' | run_sudo tee -a /etc/shells >/dev/null || return 1
+  fi
+  printf '%s\n' "$zsh_path" | run_sudo tee -a /etc/shells >/dev/null || return 1
+  did "Added $zsh_path to /etc/shells"
+}
+
+# Prefer sudo chsh: it works under curl | bash, and without a tty when sudo
+# does not need a password. Fall back to chsh on /dev/tty.
+set_login_shell() {
+  local zsh_path="$1" user
+  user="$(id -un)"
+  if has sudo && run_sudo chsh -s "$zsh_path" "$user"; then
+    return 0
+  fi
+  if have_tty && has chsh && chsh -s "$zsh_path" </dev/tty; then
+    return 0
+  fi
+  return 1
+}
+
+# Set zsh as the login shell when it is installed and is not already that.
+# Never hang or abort the rest of the install.
+maybe_make_zsh_login_shell() {
+  local zsh_path current
+  has zsh || return 0
+  zsh_path="$(zsh_bin)" || return 0
+
+  if [ "$KEEP_SHELL" = 1 ]; then
+    say "Skipping login shell change (ENV_BASELINE_KEEP_SHELL=1)"
+    return 0
+  fi
+
+  current="$(login_shell)"
+  if [ -n "$current" ] && [ "$(basename "$current")" = zsh ]; then
+    return 0
+  fi
+
+  if ! ensure_zsh_listed "$zsh_path"; then
+    say "Could not add $zsh_path to /etc/shells. Set zsh as your login shell with: chsh -s $zsh_path"
+    return 0
+  fi
+
+  say "Setting login shell to $zsh_path"
+  if set_login_shell "$zsh_path"; then
+    did "Set login shell to $zsh_path"
+  else
+    say "Could not set zsh as login shell. Run: chsh -s $zsh_path"
+  fi
+}
+
 # The whole script runs inside main(), so bash reads all of it before it starts.
 # This keeps "curl | bash" safe if a command reads from stdin.
 main() {
@@ -70,7 +169,7 @@ main() {
 # 1. Checks and OS detection
 # ---------------------------------------------------------------------------
 
-[ "$(id -u)" -ne 0 ] || die "Do not run as root. Run as your normal user; sudo is used only for packages."
+[ "$(id -u)" -ne 0 ] || die "Do not run as root. Run as your normal user; sudo is used only for packages and the login shell."
 
 OS=""
 case "$(uname -s)" in
@@ -438,7 +537,13 @@ for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
 done
 
 # ---------------------------------------------------------------------------
-# 5. Summary
+# 5. Login shell
+# ---------------------------------------------------------------------------
+
+maybe_make_zsh_login_shell
+
+# ---------------------------------------------------------------------------
+# 6. Summary
 # ---------------------------------------------------------------------------
 
 echo
@@ -455,9 +560,6 @@ echo "Next:"
 echo "  - Open a new shell (or run: exec \$SHELL) to load the baseline"
 echo "  - Fill in ~/.env.local"
 echo "  - Later updates: run env-sync  (pulls the latest from https://e.treewidth.cc)"
-if has zsh && [ "$(basename "${SHELL:-}")" != zsh ]; then
-  echo "  - Optional, make zsh your login shell: chsh -s \"$(command -v zsh)\""
-fi
 }
 
 main "$@"
