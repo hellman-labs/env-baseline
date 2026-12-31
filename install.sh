@@ -557,7 +557,14 @@ else
 fi
 echo
 echo "Next:"
-echo "  - Open a new shell (or run: exec \$SHELL) to load the baseline"
+# After chsh, $SHELL is still the old shell in this process. Use the account
+# login shell so a switch to zsh tells the user to exec zsh.
+NEXT_SHELL="$(login_shell)"
+if [ -n "$NEXT_SHELL" ] && [ "$(basename "$NEXT_SHELL")" = zsh ]; then
+  echo "  - Open a new terminal (or run: exec zsh) to load the baseline"
+else
+  echo "  - Open a new shell (or run: exec \$SHELL) to load the baseline"
+fi
 echo "  - Fill in ~/.env.local"
 echo "  - Later updates: run env-sync  (pulls the latest from https://e.treewidth.cc)"
 }

@@ -304,6 +304,8 @@ assert_file_empty "$LOGS/chsh.log" "already zsh: chsh is not called"
 assert_file_empty "$LOGS/sudo.log" "already zsh: sudo is not used for the shell"
 assert_not_contains "$INSTALL_ALL" "Password" "already zsh: no password prompt"
 assert_not_contains "$INSTALL_ALL" "Optional, make zsh your login shell" "already zsh: no leftover chsh hint"
+assert_contains "$INSTALL_ALL" "exec zsh" "already zsh: Next line says exec zsh"
+assert_not_contains "$INSTALL_ALL" "exec \$SHELL" "already zsh: Next line does not say exec \$SHELL"
 cleanup
 WORKDIR=""
 
@@ -317,6 +319,7 @@ assert_eq "$INSTALL_STATUS" 0 "macos already zsh: installer succeeds"
 assert_file_empty "$LOGS/chsh.log" "macos already zsh: chsh is not called"
 assert_file_contains "$LOGS/dscl.log" "UserShell" "macos already zsh: login shell is read with dscl"
 assert_file_empty "$LOGS/sudo.log" "macos already zsh: sudo is not used"
+assert_contains "$INSTALL_ALL" "exec zsh" "macos already zsh: Next line says exec zsh"
 cleanup
 WORKDIR=""
 TEST_UNAME=""
@@ -330,6 +333,8 @@ run_install
 assert_eq "$INSTALL_STATUS" 0 "opt-out: installer succeeds"
 assert_contains "$INSTALL_ALL" "ENV_BASELINE_KEEP_SHELL" "opt-out: prints that the change was skipped"
 assert_file_empty "$LOGS/chsh.log" "opt-out: chsh is not called"
+assert_contains "$INSTALL_ALL" "exec \$SHELL" "opt-out: Next line keeps exec \$SHELL"
+assert_not_contains "$INSTALL_ALL" "exec zsh" "opt-out: Next line does not say exec zsh"
 cleanup
 WORKDIR=""
 ENV_BASELINE_KEEP_SHELL=""
@@ -346,6 +351,7 @@ assert_file_empty "$LOGS/chsh.log" "no TTY: chsh is not left waiting on a prompt
 assert_contains "$INSTALL_ALL" "chsh -s" "no TTY: skip message says how to change the shell by hand"
 # One-line skip: the how-to should appear, and the rest of the install still finished.
 assert_contains "$INSTALL_ALL" "env-baseline is installed" "no TTY: rest of the install completes"
+assert_contains "$INSTALL_ALL" "exec \$SHELL" "no TTY: Next line keeps exec \$SHELL while login shell is still bash"
 cleanup
 WORKDIR=""
 TEST_SUDO_FAIL=0
@@ -386,6 +392,8 @@ assert_file_contains "$LOGS/chsh.log" "-s" "linux success: chsh is invoked"
 assert_eq "$(cat "$LOGS/login_shell")" "$STUBS/zsh" "linux success: login shell becomes zsh"
 assert_contains "$INSTALL_ALL" "login shell" "linux success: summary mentions the login shell"
 assert_file_contains "$LOGS/getent.log" "passwd" "linux success: used getent rather than \$SHELL"
+assert_contains "$INSTALL_ALL" "exec zsh" "linux success: Next line says exec zsh after the switch"
+assert_not_contains "$INSTALL_ALL" "exec \$SHELL" "linux success: Next line does not say exec \$SHELL"
 cleanup
 WORKDIR=""
 
@@ -410,6 +418,7 @@ assert_file_contains "$LOGS/dscl.log" "UserShell" "macos success: login shell is
 assert_file_contains "$LOGS/chsh.log" "-s" "macos success: chsh is invoked"
 assert_file_empty "$LOGS/getent.log" "macos success: did not use getent"
 assert_eq "$(cat "$LOGS/login_shell")" "$STUBS/zsh" "macos success: login shell becomes zsh"
+assert_contains "$INSTALL_ALL" "exec zsh" "macos success: Next line says exec zsh after the switch"
 cleanup
 WORKDIR=""
 TEST_UNAME=""
